@@ -532,6 +532,13 @@ class InputManager {
   unsigned long confirmPowerPressStart;
   bool confirmPowerPhysicalPressed;
   bool confirmPowerLongPressActive;
+#if FREEINK_DEVICE_POCKETREADER
+  uint8_t pocketNavRaw = 0;
+  uint8_t pocketNavStable = 0;
+  uint8_t pocketNavSeen = 0;
+  unsigned long pocketNavChanged = 0;
+  unsigned long pocketNavStarted = 0;
+#endif
   uint8_t twoButtonPhysicalState;
   unsigned long twoButtonPressStart;
   bool twoButtonLongPressActive;

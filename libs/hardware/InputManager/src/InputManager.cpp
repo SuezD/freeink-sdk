@@ -127,6 +127,10 @@ static constexpr uint32_t METALIO_BOOT_WAIT_MS = 3000;
 #endif
 
 void InputManager::begin() {
+#if FREEINK_DEVICE_POCKETREADER
+  pocketNavRaw = pocketNavStable = pocketNavSeen = 0;
+  pocketNavChanged = pocketNavStarted = 0;
+#endif
 #if FREEINK_DEVICE_PICCO
   // pinMode preserves wake interrupt types; a held polled button must not trigger a level ISR.
   if (BoardConfig::isPicco() && BoardConfig::ACTIVE.input.power >= 0) {
@@ -732,6 +736,29 @@ void InputManager::updateConfirmPowerHold(const unsigned long currentTime) {
       BoardConfig::ACTIVE.input.confirm >= 0 ? BoardConfig::ACTIVE.input.confirm : BoardConfig::ACTIVE.input.power;
   const bool pressed = isDigitalPressed(sharedPin);
   uint8_t nonSharedState = getDigitalState();
+#if FREEINK_DEVICE_POCKETREADER
+  // Defer page-key events until release so a two-key Back chord cannot also
+  // accidentally turn a page. Use a 30 ms stability window, like the original
+  // PocketReader firmware. Both keys must be released before a new gesture.
+  constexpr uint8_t navMask = (1u << BTN_UP) | (1u << BTN_DOWN);
+  const uint8_t sample = nonSharedState & navMask;
+  nonSharedState &= ~navMask;
+  uint8_t navClick = 0;
+  if (sample != pocketNavRaw) {
+    pocketNavRaw = sample;
+    pocketNavChanged = currentTime;
+  }
+  if (pocketNavRaw != pocketNavStable && currentTime - pocketNavChanged >= 30) {
+    pocketNavStable = pocketNavRaw;
+    if (pocketNavStable) {
+      if (!pocketNavSeen) pocketNavStarted = currentTime;
+      pocketNavSeen |= pocketNavStable;
+    } else if (pocketNavSeen) {
+      navClick = pocketNavSeen == navMask ? (1u << BTN_BACK) : pocketNavSeen;
+      pocketNavSeen = 0;
+    }
+  }
+#endif
   nonSharedState |= serviceTouch();
   if (s_buttonHook) nonSharedState |= s_buttonHook();
   bool emitConfirmClick = false;
@@ -768,6 +795,14 @@ void InputManager::updateConfirmPowerHold(const unsigned long currentTime) {
     powerButtonPressStart = confirmPowerPressStart;
   }
 
+#if FREEINK_DEVICE_POCKETREADER
+  if (navClick) {
+    pressedEvents |= navClick;
+    releasedEvents |= navClick;
+    buttonPressStart = pocketNavStarted;
+    buttonPressFinish = currentTime;
+  }
+#endif
   if (emitConfirmClick) {
     pressedEvents |= (1 << BTN_CONFIRM);
     releasedEvents |= (1 << BTN_CONFIRM);

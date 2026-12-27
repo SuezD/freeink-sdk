@@ -106,14 +106,18 @@
 #define FREEINK_DEVICE_E1001 0
 #endif
 
+#ifndef FREEINK_DEVICE_POCKETREADER
+#define FREEINK_DEVICE_POCKETREADER 0
+#endif
+
 // --- 2) Coherence: exactly one MCU family, at least one device ---------------
 #if !(FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3 || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_M5 || \
       FREEINK_DEVICE_MURPHY || FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_LILYGO || FREEINK_DEVICE_M5PAPER ||               \
       FREEINK_DEVICE_STICKY || FREEINK_DEVICE_PAPERMONO || FREEINK_DEVICE_PAPERS3 || FREEINK_DEVICE_MURPHY_M4 ||         \
       FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_ONEPAGE || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-      FREEINK_DEVICE_PICCO || FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_E1001)
+      FREEINK_DEVICE_PICCO || FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_E1001 || FREEINK_DEVICE_POCKETREADER)
 #error \
-    "FreeInk: no device selected. Pass at least one -DFREEINK_DEVICE_<NAME> (X4, X3, X4PRO, X4CLASSIC, M5, MURPHY, SILKSCREEN, LILYGO, M5PAPER, STICKY, PAPERMONO, PAPERS3, MURPHY_M4, EEGO_A4, ONEPAGE, WS397, METALIO_EINK4, PICCO, METALIO_EINK4_PLUS, E1001) in your build env — see platformio.sample.ini."
+    "FreeInk: no device selected. Pass at least one -DFREEINK_DEVICE_<NAME> (X4, X3, X4PRO, X4CLASSIC, M5, MURPHY, SILKSCREEN, LILYGO, M5PAPER, STICKY, PAPERMONO, PAPERS3, MURPHY_M4, EEGO_A4, ONEPAGE, WS397, METALIO_EINK4, PICCO, METALIO_EINK4_PLUS, E1001, POCKETREADER) in your build env — see platformio.sample.ini."
 #endif
 // Each device belongs to one MCU family; a binary targets exactly one. X3/X4 are
 // ESP32-C3; M5 PaperColor/Murphy/Silkscreen/LilyGo are ESP32-S3; M5Paper v1.1 is the
@@ -126,7 +130,7 @@
   (FREEINK_DEVICE_M5 || FREEINK_DEVICE_MURPHY || FREEINK_DEVICE_SILKSCREEN || FREEINK_DEVICE_LILYGO ||        \
    FREEINK_DEVICE_STICKY || FREEINK_DEVICE_X4PRO || FREEINK_DEVICE_X4CLASSIC || FREEINK_DEVICE_PAPERMONO ||  \
    FREEINK_DEVICE_PAPERS3 || FREEINK_DEVICE_MURPHY_M4 || FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_WS397 || FREEINK_DEVICE_METALIO_EINK4 || \
-   FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001)
+   FREEINK_DEVICE_PICCO || FREEINK_DEVICE_E1001 || FREEINK_DEVICE_POCKETREADER)
 #define FREEINK_MCU_ESP32 (FREEINK_DEVICE_M5PAPER)
 #define FREEINK_MCU_S31 (FREEINK_DEVICE_METALIO_EINK4_PLUS)
 #if (FREEINK_MCU_C3 + FREEINK_MCU_C61 + FREEINK_MCU_S3 + FREEINK_MCU_ESP32 + FREEINK_MCU_S31) != 1
@@ -532,6 +536,7 @@ enum class Board : uint8_t {
                 // firmware.
   MetalioEInk4Plus,  // ESP32-S31, E0470A14-AF 1216x684 raw parallel (EPDiy), FT6336U, TCA9555
   SeeedE1001,   // Seeed reTerminal E1001: ESP32-S3, UC8179 7.5" 800x480 SPI panel, 3 keys, microSD over SPI
+  PocketReader,  // XIAO ESP32-S3, GDEY042T81, three buttons, SPI microSD
   DeLink [[deprecated("renamed to Board::Silkscreen")]] = Silkscreen,
 };
 
@@ -567,7 +572,8 @@ enum class DisplayController : uint8_t {
   UC8279 = 6,
   UC8179 = 7,
   UC8279C = 8,  // EEGO A4 768x552 sibling of the UC8279 family (Uc8279cA4Driver)
-  Epdiy = 9     // raw-parallel EPD driven by the EPDiy core (Metalio E-Ink4-Plus)
+  Epdiy = 9,    // raw-parallel EPD driven by the EPDiy core (Metalio E-Ink4-Plus)
+  SSD1683 = 10  // GDEY042T81
 };
 
 // Optional capacitive touch controller.
@@ -2369,11 +2375,40 @@ static_assert(ONEPAGE.displayWidth / 8 * ONEPAGE.displayHeight == 48000,
 // this so one binary holds whichever panel is runtime-selected; a single-device
 // build gets exactly that panel's size. Adding a device adds one term here — no
 // device names leak into the display code.
+// PocketReader: existing display/buttons from SuezD/PocketReader BoardConfig.h.
+// SD MISO and CS are proposed wiring, not yet tested on the assembled device.
+constexpr BoardProfile POCKETREADER = {
+    Board::PocketReader,
+    "pocketreader",
+    InputStyle::DigitalConfirmPowerHold,
+    DisplayController::SSD1683,
+    400,
+    300,
+    {7, 9, 3, 4, 5, 6, PIN_UNASSIGNED},
+    4000000,
+    {7, 43, 9, 44, PIN_UNASSIGNED, false, 4000000, true, true, true},
+    {PIN_UNASSIGNED, 8, PIN_UNASSIGNED, PIN_UNASSIGNED, 1, 2, 8, false},
+    PIN_UNASSIGNED,
+    PIN_UNASSIGNED,
+    1.0f,
+    PIN_UNASSIGNED,
+    NO_TOUCH,
+    NO_FRONTLIGHT,
+    NO_AUDIO,
+    NO_LEDS,
+    NO_FLIP,
+    NO_SDMMC,
+    NO_GAUGE,
+    NO_MIC,
+    NO_SENSORS,
+    1.0f,  // retain upstream layout metrics for initial bring-up
+};
+
 constexpr uint32_t cmax(uint32_t a, uint32_t b) { return a > b ? a : b; }
 constexpr uint32_t panelBytes(const BoardProfile& p) {
   return static_cast<uint32_t>(p.displayWidth / 8) * p.displayHeight;
 }
-constexpr uint32_t MAX_FRAMEBUFFER_BYTES = cmax(
+constexpr uint32_t MAX_FRAMEBUFFER_BYTES = cmax(FREEINK_DEVICE_POCKETREADER ? panelBytes(POCKETREADER) : 0u, cmax(
     cmax(cmax(FREEINK_DEVICE_X4 ? panelBytes(XTEINK_X4) : 0u, FREEINK_DEVICE_X3 ? panelBytes(XTEINK_X3) : 0u),
          cmax(FREEINK_DEVICE_M5 ? panelBytes(M5STACK_PAPER_COLOR) : 0u,
               FREEINK_DEVICE_MURPHY ? panelBytes(MURPHY_M3) : 0u)),
@@ -2392,12 +2427,14 @@ constexpr uint32_t MAX_FRAMEBUFFER_BYTES = cmax(
                              cmax(FREEINK_DEVICE_METALIO_EINK4 ? panelBytes(METALIO_EINK4) : 0u,
                                   cmax(FREEINK_DEVICE_PICCO ? panelBytes(PICCO) : 0u,
                                        cmax(FREEINK_DEVICE_METALIO_EINK4_PLUS ? panelBytes(METALIO_EINK4_PLUS) : 0u,
-                                            FREEINK_DEVICE_E1001 ? panelBytes(SEEED_E1001) : 0u)))))))));
+                                            FREEINK_DEVICE_E1001 ? panelBytes(SEEED_E1001) : 0u))))))))));
 
 // Compile-time default device — the profile ACTIVE starts as. With a single
 // device in the build this is the only device; with several same-MCU devices it
 // is the boot default until the consumer calls selectDevice().
-#if FREEINK_DEVICE_METALIO_EINK4
+#if FREEINK_DEVICE_POCKETREADER
+constexpr BoardProfile DEFAULT_DEVICE = POCKETREADER;
+#elif FREEINK_DEVICE_METALIO_EINK4
 constexpr BoardProfile DEFAULT_DEVICE = METALIO_EINK4;
 #elif FREEINK_DEVICE_METALIO_EINK4_PLUS
 constexpr BoardProfile DEFAULT_DEVICE = METALIO_EINK4_PLUS;
@@ -2508,6 +2545,11 @@ inline void releaseSdRail();   // defined below; used by holdPowerRails()
 // leaves ACTIVE unchanged) if `which` was not included via -DFREEINK_DEVICE_*.
 inline bool selectDevice(Board which) {
   switch (which) {
+#if FREEINK_DEVICE_POCKETREADER
+    case Board::PocketReader:
+      ACTIVE = POCKETREADER;
+      break;
+#endif
 #if FREEINK_DEVICE_X4
     case Board::XteinkX4:
       ACTIVE = XTEINK_X4;
