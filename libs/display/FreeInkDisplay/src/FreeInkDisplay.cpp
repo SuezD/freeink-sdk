@@ -18,6 +18,9 @@
 #endif
 
 #include "driver/PanelDriver.h"
+#if FREEINK_DEVICE_POCKETREADER
+#include "driver/PocketReaderDriver.h"
+#endif
 
 // Which panel drivers link is derived from the device set (-DFREEINK_DEVICE_*)
 // in BoardConfig.h, included above, which defines each FREEINK_DRIVER_* to 0/1.
@@ -232,7 +235,9 @@ void FreeInkDisplay::selectDriver() {
         break;
       }
 #endif
-#if FREEINK_DRIVER_UC8179_E1001
+#if FREEINK_DEVICE_POCKETREADER
+      _driver = &pocketReaderDriver();
+#elif FREEINK_DRIVER_UC8179_E1001
       _driver = &uc8179E1001Driver();
 #elif FREEINK_DRIVER_UC8279C
       _driver = &uc8279cA4Driver();

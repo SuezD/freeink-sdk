@@ -127,6 +127,12 @@ static constexpr uint32_t METALIO_BOOT_WAIT_MS = 3000;
 #endif
 
 void InputManager::begin() {
+#if FREEINK_DEVICE_POCKETREADER
+  pocketNavRaw = pocketNavStable = 0;
+  pocketNavChanged = pocketSelectChanged = 0;
+  pocketSelectRaw = pocketSelectStable = pocketSelectPending = false;
+  pocketSelectFirstStart = pocketSelectFirstEnd = 0;
+#endif
 #if FREEINK_DEVICE_PICCO
   // pinMode preserves wake interrupt types; a held polled button must not trigger a level ISR.
   if (BoardConfig::isPicco() && BoardConfig::ACTIVE.input.power >= 0) {
@@ -730,8 +736,35 @@ void InputManager::updateConfirmBackHold(const unsigned long currentTime) {
 void InputManager::updateConfirmPowerHold(const unsigned long currentTime) {
   const int8_t sharedPin =
       BoardConfig::ACTIVE.input.confirm >= 0 ? BoardConfig::ACTIVE.input.confirm : BoardConfig::ACTIVE.input.power;
-  const bool pressed = isDigitalPressed(sharedPin);
+  bool pressed = isDigitalPressed(sharedPin);
   uint8_t nonSharedState = getDigitalState();
+#if FREEINK_DEVICE_POCKETREADER
+  // Debounce Select and the page keys. Page keys retain normal press/hold
+  // events; only Select needs delayed classification.
+  constexpr uint8_t navMask = (1u << BTN_UP) | (1u << BTN_DOWN);
+  const uint8_t sample = nonSharedState & navMask;
+  if (sample != pocketNavRaw) {
+    pocketNavRaw = sample;
+    pocketNavChanged = currentTime;
+  }
+  if (currentTime - pocketNavChanged >= POCKET_DEBOUNCE_MS) pocketNavStable = pocketNavRaw;
+  nonSharedState = (nonSharedState & ~navMask) | pocketNavStable;
+
+  if (pressed != pocketSelectRaw) {
+    pocketSelectRaw = pressed;
+    pocketSelectChanged = currentTime;
+  }
+  if (currentTime - pocketSelectChanged >= POCKET_DEBOUNCE_MS) pocketSelectStable = pocketSelectRaw;
+  pressed = pocketSelectStable;
+
+  // A second press that begins within the window may complete a double tap,
+  // or become a power hold. Never emit the first tap while that press is held.
+  const bool secondPressCandidate =
+      pocketSelectRaw && pocketSelectChanged - pocketSelectFirstEnd <= POCKET_DOUBLE_TAP_MS;
+  const bool emitPendingConfirm = pocketSelectPending && !confirmPowerPhysicalPressed && !secondPressCandidate &&
+                                  currentTime - pocketSelectFirstEnd > POCKET_DOUBLE_TAP_MS;
+  if (emitPendingConfirm) pocketSelectPending = false;
+#endif
   nonSharedState |= serviceTouch();
   if (s_buttonHook) nonSharedState |= s_buttonHook();
   bool emitConfirmClick = false;
@@ -747,6 +780,9 @@ void InputManager::updateConfirmPowerHold(const unsigned long currentTime) {
     nextState |= (1 << BTN_POWER);
   } else if (pressed && currentTime - confirmPowerPressStart >= CONFIRM_POWER_HOLD_MS) {
     confirmPowerLongPressActive = true;
+#if FREEINK_DEVICE_POCKETREADER
+    pocketSelectPending = false;  // a power hold supersedes an unfinished tap
+#endif
     nextState |= (1 << BTN_POWER);
   }
 
@@ -768,10 +804,32 @@ void InputManager::updateConfirmPowerHold(const unsigned long currentTime) {
     powerButtonPressStart = confirmPowerPressStart;
   }
 
+#if FREEINK_DEVICE_POCKETREADER
+  if (emitPendingConfirm) {
+    pressedEvents |= (1 << BTN_CONFIRM);
+    releasedEvents |= (1 << BTN_CONFIRM);
+    buttonPressStart = pocketSelectFirstStart;
+    buttonPressFinish = pocketSelectFirstEnd;
+  }
+  if (emitConfirmClick) {
+    if (pocketSelectPending) {
+      pocketSelectPending = false;
+      pressedEvents |= (1 << BTN_BACK);
+      releasedEvents |= (1 << BTN_BACK);
+      buttonPressStart = confirmPowerPressStart;
+      buttonPressFinish = currentTime;
+    } else {
+      pocketSelectPending = true;
+      pocketSelectFirstStart = confirmPowerPressStart;
+      pocketSelectFirstEnd = currentTime;
+    }
+  }
+#else
   if (emitConfirmClick) {
     pressedEvents |= (1 << BTN_CONFIRM);
     releasedEvents |= (1 << BTN_CONFIRM);
   }
+#endif
 }
 
 void InputManager::updateDigitalTwoButton(const unsigned long currentTime) {
