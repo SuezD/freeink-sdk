@@ -535,9 +535,15 @@ class InputManager {
 #if FREEINK_DEVICE_POCKETREADER
   uint8_t pocketNavRaw = 0;
   uint8_t pocketNavStable = 0;
-  uint8_t pocketNavSeen = 0;
   unsigned long pocketNavChanged = 0;
-  unsigned long pocketNavStarted = 0;
+  bool pocketSelectRaw = false;
+  bool pocketSelectStable = false;
+  unsigned long pocketSelectChanged = 0;
+  bool pocketSelectPending = false;
+  unsigned long pocketSelectFirstStart = 0;
+  unsigned long pocketSelectFirstEnd = 0;
+  static constexpr unsigned long POCKET_DEBOUNCE_MS = 30;
+  static constexpr unsigned long POCKET_DOUBLE_TAP_MS = 300;
 #endif
   uint8_t twoButtonPhysicalState;
   unsigned long twoButtonPressStart;
